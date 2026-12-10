@@ -87,7 +87,7 @@ finally:
 
 
 setup(name=_package_name,
-      version='13.615.71',
+      version='13.620.70',
       description='Python Bindings for the NVIDIA Management Library',
       long_description=long_description,
       long_description_content_type='text/markdown',

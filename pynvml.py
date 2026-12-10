@@ -63,8 +63,8 @@ NVML_BRAND_NVIDIA              = 14
 NVML_BRAND_GEFORCE_RTX         = 15  # Unused
 NVML_BRAND_TITAN_RTX           = 16  # Unused
 NVML_BRAND_NVIDIA_DLA          = 17  # Deprecated
-NVML_BRAND_NVIDIA_VGAMEDEV     = 18  # NVIDIA RTX Virtual Game Dev
 NVML_BRAND_NVIDIA_NPU          = 19
+NVML_BRAND_NVIDIA_VGAMEDEV     = 18  # NVIDIA RTX Virtual Game Dev
 NVML_BRAND_COUNT               = 20
 
 _nvmlTemperatureThresholds_t = c_uint
@@ -886,7 +886,11 @@ NVML_FI_DEV_INACTIVE_BANK_REMAPPINGS                            = 304 # Number o
 NVML_FI_DEV_BANK_REMAPPER_HISTOGRAM_MAX                         = 305 # Number of groups with full bank remap availability.
 NVML_FI_DEV_BANK_REMAPPER_HISTOGRAM_NONE                        = 306 # Number of groups with no spare bankremap availability.
 NVML_FI_DEV_PENDING_BANK_REMAPPING                              = 307 # If any banks are pending remapping. 1=yes 0=no
-NVML_FI_MAX                                                     = 308 # One greater than the largest field ID defined above
+
+NVML_FI_DEV_GPU_TEMP                                            = 308 # Current GPU temperature in degrees C with sub-degree precision
+NVML_FI_PWR_SMOOTHING_LIMITED_TIME                              = 309 # Running total of time the GPU has been limited by power smoothing in ns
+
+NVML_FI_MAX                                                     = 310 # One greater than the largest field ID defined above
 
 # NVML_FI_DEV_MCLK_SWITCH_TYPE enumerations
 NVML_MCLK_SWITCH_TYPE_NOT_SUPPORTED = 0x0 # switching is not supported
@@ -968,7 +972,8 @@ NVML_DEVICE_VGPU_CAP_WARM_UPDATE                       = 8  # Query whether the 
 NVML_DEVICE_VGPU_CAP_HOMOGENEOUS_PLACEMENTS            = 9  # Query whether the GPU supports reporting of placements of timesliced vGPU profiles with identical framebuffer sizes
 NVML_DEVICE_VGPU_CAP_MIG_TIMESLICING_SUPPORTED         = 10 # Query whether the GPU supports timesliced vGPU on MIG
 NVML_DEVICE_VGPU_CAP_MIG_TIMESLICING_ENABLED           = 11 # Set/Get MIG timesliced mode reporting, without impacting the underlying functionality
-NVML_DEVICE_VGPU_CAP_COUNT                             = 12
+NVML_DEVICE_VGPU_CAP_UVM_STUN                          = 12 # Query whether the GPU supports UVM stun
+NVML_DEVICE_VGPU_CAP_COUNT                             = 13
 
 _nvmlVgpuGuestInfoState_t = c_uint
 NVML_VGPU_INSTANCE_GUEST_INFO_STATE_UNINITIALIZED = 0
@@ -999,6 +1004,7 @@ NVML_CC_ACCEPTING_CLIENT_REQUESTS_TRUE = 1
 _nvmlConfComputeGpuCaps_t = c_uint
 NVML_CC_SYSTEM_GPUS_CC_NOT_CAPABLE = 0
 NVML_CC_SYSTEM_GPUS_CC_CAPABLE = 1
+NVML_CC_SYSTEM_GPUS_CC_BMSAI_CAPABLE = 2
 
 _nvmlConfComputeCpuCaps_t = c_uint
 NVML_CC_SYSTEM_CPU_CAPS_NONE = 0
@@ -1006,6 +1012,13 @@ NVML_CC_SYSTEM_CPU_CAPS_AMD_SEV = 1
 NVML_CC_SYSTEM_CPU_CAPS_INTEL_TDX = 2
 NVML_CC_SYSTEM_CPU_CAPS_AMD_SEV_SNP = 3
 NVML_CC_SYSTEM_CPU_CAPS_AMD_SNP_VTOM = 4
+NVML_CC_SYSTEM_CPU_CAPS_ARM_CCA = 5
+NVML_CC_SYSTEM_CPU_CAPS_INTEL_TDX_CONNECT = 6
+NVML_CC_SYSTEM_CPU_CAPS_AMD_SEV_TIO = 7
+
+NVML_CC_SYSTEM_TDISP_STATE_DISABLED = 0
+NVML_CC_SYSTEM_TDISP_STATE_NOT_READY = 1
+NVML_CC_SYSTEM_TDISP_STATE_READY = 2
 
 _nvmlConfComputeDevToolsMode_t = c_uint
 NVML_CC_SYSTEM_DEVTOOLS_MODE_OFF = 0
@@ -1022,6 +1035,7 @@ NVML_CC_SYSTEM_ENVIRONMENT_PROD = 2
 _nvmlConfComputeCcFeature_t = c_uint
 NVML_CC_SYSTEM_FEATURE_DISABLED = 0
 NVML_CC_SYSTEM_FEATURE_ENABLED = 1
+NVML_CC_SYSTEM_FEATURE_BMSAI_ENABLED = 2
 
 _nvmlConfComputeCcKeyRotationThreshAttackerAdv_t = c_uint
 NVML_CC_KEY_ROTATION_THRESH_ATTACKER_ADVANTAGE_MIN = 50
@@ -1054,7 +1068,7 @@ class NVMLError(Exception):
         NVML_ERROR_CORRUPTED_INFOROM:   "Corrupted infoROM",
         NVML_ERROR_GPU_IS_LOST:         "GPU is lost",
         NVML_ERROR_RESET_REQUIRED:      "GPU requires restart",
-        NVML_ERROR_OPERATING_SYSTEM:    "The operating system has blocked the request.",
+        NVML_ERROR_OPERATING_SYSTEM:    "Generic operating system error",
         NVML_ERROR_LIB_RM_VERSION_MISMATCH: "RM has detected an NVML/RM version mismatch.",
         NVML_ERROR_MEMORY:              "Insufficient Memory",
         NVML_ERROR_UNKNOWN:             "Unknown Error",
@@ -1952,6 +1966,16 @@ class c_nvmlNvLinkInfo_v2_t(_PrintableStructure):
     def __init__(self):
         super(c_nvmlNvLinkInfo_v2_t, self).__init__(version=nvmlNvLinkInfo_v2)
 
+class c_nvmlNvLinkInfo_v3_t(_PrintableStructure):
+    _fields_ = [
+        ("isNvleEnabled", c_uint),
+        ("firmwareInfo", c_nvmlNvlinkFirmwareInfo_t),
+        ("isNvleReady", c_uint)
+    ]
+
+    def __init__(self):
+        super(c_nvmlNvLinkInfo_v3_t, self).__init__()
+
 
 NVML_PRM_DATA_MAX_SIZE = 496
 class c_nvmlPRMTLV_v1_t(_PrintableStructure):
@@ -2093,6 +2117,18 @@ def nvmlDeviceGetBBXTimeData_v1(handle):
     ret = fn(handle, byref(c_timeData))
     _nvmlCheckReturn(ret)
     return c_timeData
+
+class c_nvmlGpuUptime_v1_t(_PrintableStructure):
+    _fields_ = [
+        ('uptime', c_uint),
+    ]
+
+def nvmlDeviceGetGpuUptime_v1(handle):
+    c_uptime = c_nvmlGpuUptime_v1_t()
+    fn = _nvmlGetFunctionPointer("nvmlDeviceGetGpuUptime_v1")
+    ret = fn(handle, byref(c_uptime))
+    _nvmlCheckReturn(ret)
+    return c_uptime
 
 ## Event structures
 class struct_c_nvmlEventSet_t(Structure):
@@ -3051,6 +3087,7 @@ class c_nvmlConfComputeSystemState_t(Structure):
                ]
 
 nvmlSystemConfComputeSettings_v1 = 0x1000014
+nvmlSystemConfComputeSettings_v2 = 0x2000018
 
 class c_nvmlSystemConfComputeSettings_v1_t(Structure):
     _fields_ = [('version', c_uint),
@@ -3061,6 +3098,17 @@ class c_nvmlSystemConfComputeSettings_v1_t(Structure):
                ]
     def __init__(self):
         super(c_nvmlSystemConfComputeSettings_v1_t, self).__init__(version=nvmlSystemConfComputeSettings_v1)
+
+class c_nvmlSystemConfComputeSettings_v2_t(Structure):
+    _fields_ = [('version', c_uint),
+                ('environment', c_uint),
+                ('ccFeature', c_uint),
+                ('devToolsMode', c_uint),
+                ('multiGpuMode', c_uint),
+                ('tdispState', c_uint),
+               ]
+    def __init__(self):
+        super(c_nvmlSystemConfComputeSettings_v2_t, self).__init__(version=nvmlSystemConfComputeSettings_v2)
 
 class c_nvmlConfComputeSystemCaps_t(Structure):
     _fields_ = [('cpuCaps', c_uint),
@@ -6445,12 +6493,12 @@ class c_nvmlClockOffset_t(_PrintableStructure):
 nvmlClockOffset_v1 = 0x1000018
 
 def nvmlDeviceGetClockOffsets(device, info):
-    fn = _nvmlGetFunctionPointer("nvmlDeviceGetClockOffsets");
+    fn = _nvmlGetFunctionPointer("nvmlDeviceGetClockOffsets")
     ret = fn(device, info)
     return NVML_SUCCESS
 
 def nvmlDeviceSetClockOffsets(device, info):
-    fn = _nvmlGetFunctionPointer("nvmlDeviceSetClockOffsets");
+    fn = _nvmlGetFunctionPointer("nvmlDeviceSetClockOffsets")
     ret = fn(device, info)
     return NVML_SUCCESS
 
@@ -6552,7 +6600,15 @@ def nvmlSystemGetConfComputeState():
 
 def nvmlSystemGetConfComputeSettings(settings):
     fn = _nvmlGetFunctionPointer("nvmlSystemGetConfComputeSettings")
-    return fn(settings)
+    ret = fn(settings)
+    _nvmlCheckReturn(ret)
+    return NVML_SUCCESS
+
+def nvmlSystemGetConfComputeSettings_v2(settings):
+    fn = _nvmlGetFunctionPointer("nvmlSystemGetConfComputeSettings_v2")
+    ret = fn(settings)
+    _nvmlCheckReturn(ret)
+    return NVML_SUCCESS
 
 def nvmlDeviceSetConfComputeUnprotectedMemSize(device, c_ccMemSize):
     fn = _nvmlGetFunctionPointer("nvmlDeviceSetConfComputeUnprotectedMemSize")
@@ -7384,6 +7440,8 @@ def nvmlDeviceSetPowerManagementLimit_v2(device, powerScope, powerLimit, version
     c_powerValue.powerValueMw = c_uint(powerLimit)
     fn = _nvmlGetFunctionPointer("nvmlDeviceSetPowerManagementLimit_v2")
     ret = fn(device, byref(c_powerValue))
+    _nvmlCheckReturn(ret)
+    # Return value is guaranteed to be "NVML_SUCCESS" or the "_nvmlCheckReturn" would have asserted
     return NVML_SUCCESS
 
 class c_nvmlEccSramErrorStatus_v1_t(_PrintableStructure):
@@ -7746,6 +7804,12 @@ def nvmlDeviceGetNvLinkInfo(device, info):
     _nvmlCheckReturn(ret)
     return NVML_SUCCESS
 
+def nvmlDeviceGetNvLinkInfo_v3(device, info):
+    fn = _nvmlGetFunctionPointer("nvmlDeviceGetNvLinkInfo_v3");
+    ret = fn(device, info)
+    _nvmlCheckReturn(ret)
+    return NVML_SUCCESS
+
 def nvmlDeviceGetRepairStatus(device):
     c_status = c_nvmlRepairStatus_t()
     fn = _nvmlGetFunctionPointer("nvmlDeviceGetRepairStatus")
@@ -7930,7 +7994,8 @@ class c_nvmlPerfMetricsSamples_v1_t(_PrintableStructure):
     def __init__(self):
         super(c_nvmlPerfMetricsSamples_v1_t, self).__init__(version=nvmlPerfMetricsSamples_v1)
 
-nvmlPerfMetricsSamples_v1 = 0x100a428
+nvmlPerfMetricsSamples_v1 = sizeof(c_nvmlPerfMetricsSamples_v1_t) | (1 << 24)
+
 def nvmlDevicePerfMetricsGetSamples_v1(device, samples):
     fn = _nvmlGetFunctionPointer("nvmlDevicePerfMetricsGetSamples_v1")
     ret = fn(device, byref(samples))
